@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TimeLine Edu - 交互式历史时间线制作工具</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:'Segoe UI',sans-serif;background:#0f172a;color:#e2e8f0;overflow:hidden;height:100vh;}
+
+/* ===== 顶部工具栏 ===== */
+.toolbar{position:fixed;top:0;left:0;right:0;height:50px;background:rgba(15,23,42,.95);backdrop-filter:blur(10px);border-bottom:1px solid rgba(255,255,255,.08);display:flex;align-items:center;padding:0 16px;z-index:1000;gap:6px;}
+.toolbar h1{font-size:15px;color:#38bdf8;margin-right:15px;white-space:nowrap;}
+.tb{padding:6px 13px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:6px;color:#e2e8f0;cursor:pointer;font-size:12px;transition:.2s;white-space:nowrap;}
+.tb:hover{background:rgba(56,189,248,.15);border-color:#38bdf8;}
+.sep{width:1px;height:22px;background:rgba(255,255,255,.1);margin:0 4px;flex-shrink:0;}
+.tb-select{padding:5px 8px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:6px;color:#e2e8f0;font-size:12px;}
+
+/* ===== 画布区 ===== */
+.canvas-area{position:fixed;top:50px;left:0;right:0;bottom:55px;overflow:hidden;cursor:grab;}
+.canvas-area.dragging{cursor:grabbing;}
+#tlCanvas{position:absolute;top:0;left:0;}
+#cardsLayer{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;}
+.ev-card{position:absolute;pointer-events:auto;background:rgba(15,23,42,.92);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:10px 14px;max-width:200px;min-width:120px;cursor:pointer;transition:border-color .2s,box-shadow .2s,transform .2s;backdrop-filter:blur(4px);}
+.ev-card:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.35);}
+.ev-card.selected{box-shadow:0 0 0 2px #38bdf8,0 8px 24px rgba(0,0,0,.3);}
+.ev-card .ec-date{font-size:10px;color:#38bdf8;font-weight:700;margin-bottom:3px;letter-spacing:.5px;}
+.ev-card .ec-title{font-size:13px;font-weight:600;line-height:1.3;margin-bottom:3px;}
+.ev-card .ec-desc{font-size:11px;opacity:.55;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+.ev-card .ec-icon{position:absolute;top:-8px;right:-6px;font-size:16px;}
+
+/* ===== 底部栏 ===== */
+.bottom-bar{position:fixed;bottom:0;left:0;right:0;height:55px;background:rgba(15,23,42,.95);border-top:1px solid rgba(255,255,255,.08);display:flex;align-items:center;padding:0 16px;z-index:1000;gap:10px;}
+.zoom-grp{display:flex;gap:4px;align-items:center;}
+.zm{width:26px;height:26px;border-radius:6px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:#e2e8f0;cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:center;}
+.zm:hover{background:rgba(56,189,248,.15);}
+.zoom-label{font-size:11px;opacity:.5;min-width:60px;text-align:center;}
+.minibar{flex:1;height:28px;background:rgba(255,255,255,.04);border-radius:6px;position:relative;overflow:hidden;cursor:pointer;}
+.minibar .mb-vp{position:absolute;top:2px;bottom:2px;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.35);border-radius:3px;}
+.minibar .mb-dot{position:absolute;top:50%;width:4px;height:4px;border-radius:50%;transform:translateY(-50%);}
+.range-label{font-size:10px;opacity:.35;white-space:nowrap;}
+
+/* ===== 编辑面板 ===== */
+.edit-panel{position:fixed;top:50px;right:-400px;width:380px;bottom:55px;background:rgba(15,23,42,.98);border-left:1px solid rgba(255,255,255,.08);z-index:900;padding:24px;overflow-y:auto;transition:right .3s cubic-bezier(.4,0,.2,1);}
+.edit-panel.show{right:0;}
+.edit-panel h2{font-size:15px;color:#38bdf8;margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;}
+.edit-panel .x-btn{background:none;border:none;color:rgba(255,255,255,.5);cursor:pointer;font-size:20px;line-height:1;}
+.fd{margin-bottom:13px;}
+.fd label{display:block;font-size:10px;color:rgba(255,255,255,.45);margin-bottom:4px;text-transform:uppercase;letter-spacing:1px;}
+.fd input,.fd textarea,.fd select{width:100%;padding:9px 12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:7px;color:#e2e8f0;font-size:13px;}
+.fd textarea{height:72px;resize:vertical;}
+.clr-row{display:flex;gap:6px;flex-wrap:wrap;}
+.clr-c{width:26px;height:26px;border-radius:50%;cursor:pointer;border:2px solid transparent;transition:.2s;}
+.clr-c:hover,.clr-c.on{border-color:#fff;transform:scale(1.15);}
+.p-btn{width:100%;padding:11px;border:none;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;margin-top:6px;transition:.2s;}
+.p-btn.save{background:#38bdf8;color:#0f172a;}
+.p-btn.save:hover{background:#7dd3fc;}
+.p-btn.del{background:rgba(239,68,68,.15);color:#ef4444;border:1px solid rgba(239,68,68,.25);}
+.p-btn.del:hover{background:rgba(239,68,68,.25);}
+.track-list{margin-top:8px;}
+.track-item{display:flex;align-items:center;gap:8px;padding:5px 8px;background:rgba(255,255,255,.03);border-radius:5px;margin:3px 0;font-size:12px;}
+.track-item .tc{width:10px;height:10px;border-radius:3px;flex-shrink:0;}
+
+/* ===== 主题 ===== */
+body.theme-light{background:#f1f5f9;color:#1e293b;}
+body.theme-light .toolbar,body.theme-light .bottom-bar,body.theme-light .edit-panel{background:rgba(241,245,249,.95);}
+body.theme-light .ev-card{background:rgba(255,255,255,.95);border-color:rgba(0,0,0,.1);color:#1e293b;}
+body.theme-light .tb,.body.theme-light .zm{border-color:rgba(0,0,0,.1);color:#1e293b;}
+
+.info-hint{position:fixed;top:55px;left:14px;font-size:10px;opacity:.25;z-index:500;}
+</style>
+</head>
+<body>
+
+<!-- ===== 工具栏 ===== -->
+<div class="toolbar">
+  <h1>📅 TimeLine Edu</h1>
+  <button class="tb" onclick="addEvent()">+ 添加事件</button>
+  <button class="tb" onclick="addTrack()">+ 轨道</button>
+  <div class="sep"></div>
+  <button class="tb" onclick="fitAll()">⊞ 适配全部 (F)</button>
+  <button class="tb" onclick="toggleTheme()">🎨 主题</button>
+  <div class="sep"></div>
+  <button class="tb" onclick="saveProject()">💾 保存</button>
+  <button class="tb" onclick="loadProject()">📂 加载</button>
+  <button class="tb" onclick="exportJSON()">📤 JSON</button>
+  <button class="tb" onclick="exportPNG()">🖼️ PNG</button>
+  <button class="tb" onclick="importJSON()">📥 导入</button>
+  <div class="sep"></div>
+  <button class="tb" onclick="loadSample()">🎁 示例数据</button>
+</div>
+
+<!-- ===== 画布 ===== -->
+<div class="canvas-area" id="canvasArea">
+  <canvas id="tlCanvas"></canvas>
+  <div id="cardsLayer"></div>
+</div>
+
+<!-- ===== 底部栏 ===== -->
+<div class="bottom-bar">
+  <div class="zoom-grp">
+    <button class="zm" onclick="zoomIn()">+</button>
+    <span class="zoom-label" id="zoomLabel">100%</span>
+    <button class="zm" onclick="zoomOut()">−</button>
+  </div>
+  <div class="minibar" id="minibar" onclick="minibarJump(event)">
+    <div class="mb-vp" id="mbVP"></div>
+  </div>
+  <span class="range-label" id="rangeLabel"></span>
+</div>
+
+<!-- ===== 编辑面板 ===== -->
+<div class="edit-panel" id="editPanel">
+  <h2 id="panelTitle">添加事件 <button class="x-btn" onclick="closePanel()">×</button></h2>
+  <div class="fd"><label>标题 *</label><input id="evTitle" placeholder="事件标题"></div>
+  <div class="fd"><label>开始日期 *</label><input type="date" id="evDate"></div>
+  <div class="fd"><label>结束日期（可选，填写则显示为时间段）</label><input type="date" id="evEndDate"></div>
+  <div class="fd"><label>描述</label><textarea id="evDesc" placeholder="详细描述..."></textarea></div>
+  <div class="fd"><label>分类</label><input id="evCat" placeholder="政治 / 科技 / 文化..."></div>
+  <div class="fd"><label>重要程度</label>
+    <input type="range" id="evImp" min="1" max="5" value="3" style="width:100%">
+  </div>
+  <div class="fd"><label>颜色</label>
+    <div class="clr-row" id="colorRow"></div>
+  </div>
+  <div class="fd"><label>图标</label>
+    <select id="evIcon">
+      <option value="">无</option><option value="⭐">⭐ 重要</option><option value="🔥">🔥 热点</option>
+      <option value="💡">💡 创新</option><option value="⚔️">⚔️ 战争</option><option value="🏛️">🏛️ 政治</option>
+      <option value="🔬">🔬 科学</option><option value="🎨">🎨 艺术</option><option value="📚">📚 文化</option>
+      <option value="🌍">🌍 全球</option><option value="🚀">🚀 太空</option><option value="💰">💰 经济</option>
+    </select>
+  </div>
+  <div class="fd"><label>轨道</label><select id="evTrack"></select></div>
+  <button class="p-btn save" onclick="saveEvent()">💾 保存事件</button>
+  <button class="p-btn del"  onclick="deleteEvent()" id="delBtn" style="display:none;">🗑️ 删除事件</button>
+  <hr style="border-color:rgba(255,255,255,.06);margin:18px 0;">
+  <h2 style="font-size:13px;">轨道管理</h2>
+  <div class="track-list" id="trackList"></div>
+</div>
+
+<div class="info-hint">快捷键: ←→ 平移 | Ctrl+滚轮 缩放 | + 添加 | Delete 删除 | F 适配 | E 编辑</div>
+
+<script>
+// ======================================================================
+//  核心数据
+// ======================================================================
+const COLORS = ['#38bdf8','#22c55e','#f59e0b','#ef4444','#a78bfa','#ec4899','#14b8a6','#f97316','#6366f1','#84cc16'];
+
+let TL = {
+    events: [],
+    tracks: [{ id:'t0', name:'默认轨道', color:'#38bdf8' }],
+    settings: { theme:'dark' }
+};
+
+let viewStart = new Date('1900-01-01').getTime();
+let viewEnd   = new Date('2025-01-01').getTime();
+let selectedId = null;
+let editingId  = null;   // 当前编辑的事件ID（null=新建）
+let editColor  = '#38bdf8';
+
+// 拖拽平移
+let isPanning = false, panSX = 0, panVS = 0, panVE = 0;
+
+// Undo / Redo
+let undoStack = [], redoStack = [];
+const MAX_UNDO = 50;
+function pushUndo(){ undoStack.push(JSON.stringify(TL)); if(undoStack.length>MAX_UNDO) undoStack.shift(); redoStack=[]; }
+function undo(){ if(!undoStack.length) return; redoStack.push(JSON.stringify(TL)); TL=JSON.parse(undoStack.pop()); render(); }
+function redo(){ if(!redoStack.length) return; undoStack.push(JSON.stringify(TL)); TL=JSON.parse(redoStack.pop()); render(); }
+
+// ======================================================================
+//  画布 & 渲染
+// ======================================================================
+const area   = document.getElementById('canvasArea');
+const cvs    = document.getElementById('tlCanvas');
+const cx     = cvs.getContext('2d');
+const cards  = document.getElementById('cardsLayer');
+
+function resize(){
+    const dpr = devicePixelRatio || 1;
+    cvs.width  = area.offsetWidth * dpr;
+    cvs.height = area.offsetHeight * dpr;
+    cvs.style.width  = area.offsetWidth + 'px';
+    cvs.style.height = area.offsetHeight + 'px';
+    cx.setTransform(dpr,0,0,dpr,0,0);
+    render();
+}
+
+function render(){
+    const W = area.offsetWidth, H = area.offsetHeight;
+    const axisY = H * 0.48;
+    const mspp = (viewEnd - viewStart) / W;   // ms per pixel
+    cx.clearRect(0,0,W,H);
+
+    // ---------- 主轴 ----------
+    cx.strokeStyle = 'rgba(255,255,255,.12)';
+    cx.lineWidth = 2;
+    cx.beginPath(); cx.moveTo(0,axisY); cx.lineTo(W,axisY); cx.stroke();
+
+    // ---------- 刻度 ----------
+    const spanYears = (viewEnd - viewStart) / (365.25*864e5);
+    let tickMs, fmt;
+    if     (spanYears > 500)  { tickMs = 100*365.25*864e5; fmt='C'; }
+    else if(spanYears > 100)  { tickMs = 50*365.25*864e5;  fmt='D'; }
+    else if(spanYears > 40)   { tickMs = 10*365.25*864e5;  fmt='D'; }
+    else if(spanYears > 8)    { tickMs = 365.25*864e5;     fmt='Y'; }
+    else if(spanYears > 1.5)  { tickMs = 91*864e5;         fmt='Q'; }
+    else                      { tickMs = 30*864e5;          fmt='M'; }
+
+    const first = Math.ceil(viewStart / tickMs) * tickMs;
+    cx.textAlign = 'center'; cx.textBaseline = 'top';
+    for(let t = first; t < viewEnd; t += tickMs){
+        const x = (t - viewStart) / mspp;
+        // 竖线
+        cx.strokeStyle = 'rgba(255,255,255,.04)'; cx.lineWidth = 1;
+        cx.beginPath(); cx.moveTo(x,0); cx.lineTo(x,H); cx.stroke();
+        // 刻度线
+        cx.strokeStyle = 'rgba(255,255,255,.18)'; cx.lineWidth = 1;
+        cx.beginPath(); cx.moveTo(x,axisY-5); cx.lineTo(x,axisY+5); cx.stroke();
+        // 标签
+        const d = new Date(t);
+        let label;
+        if(fmt==='C'||fmt==='D') label = d.getFullYear()+'';
+        else if(fmt==='Y') label = d.getFullYear()+'';
+        else if(fmt==='Q') label = d.getFullYear()+'/Q'+Math.ceil((d.getMonth()+1)/3);
+        else label = d.getFullYear()+'.'+(d.getMonth()+1);
+        cx.fillStyle = 'rgba(255,255,255,.35)'; cx.font = '10px sans-serif';
+        cx.fillText(label, x, axisY + 10);
+    }
+
+    // ---------- 时间段条带 ----------
+    TL.events.filter(e=>e.endDate).forEach(ev=>{
+        const x1 = (new Date(ev.date).getTime() - viewStart)/mspp;
+        const x2 = (new Date(ev.endDate).getTime() - viewStart)/mspp;
+        if(x2 < -50 || x1 > W+50) return;
+        const tIdx = Math.max(0, TL.tracks.findIndex(t=>t.id===ev.track));
+        const bandY = axisY + (tIdx%2===0 ? -30 : 16);
+        cx.fillStyle = (ev.color||'#38bdf8') + '18';
+        cx.strokeStyle = (ev.color||'#38bdf8') + '60';
+        cx.lineWidth = 1.5;
+        const r = 4;
+        // 圆角矩形
+        cx.beginPath();
+        cx.moveTo(x1+r, bandY); cx.lineTo(x2-r, bandY);
+        cx.quadraticCurveTo(x2, bandY, x2, bandY+r);
+        cx.lineTo(x2, bandY+14-r); cx.quadraticCurveTo(x2, bandY+14, x2-r, bandY+14);
+        cx.lineTo(x1+r, bandY+14); cx.quadraticCurveTo(x1, bandY+14, x1, bandY+14-r);
+        cx.lineTo(x1, bandY+r); cx.quadraticCurveTo(x1, bandY, x1+r, bandY);
+        cx.closePath(); cx.fill(); cx.stroke();
+        // 段内文字
+        if(x2-x1 > 50){
+            cx.fillStyle = ev.color||'#38bdf8'; cx.font='bold 9px sans-serif'; cx.textAlign='center';
+            cx.fillText(ev.title, (x1+x2)/2, bandY+10);
+        }
+    });
+
+    // ---------- 事件点 + 连线 + 卡片 ----------
+    cards.innerHTML = '';
+    TL.events.forEach((ev, i)=>{
+        const t = new Date(ev.date).getTime();
+        const x = (t - viewStart) / mspp;
+        if(x < -250 || x > W+250) return;
+
+        const tIdx = Math.max(0, TL.tracks.findIndex(tr=>tr.id===ev.track));
+        const above = (i + tIdx) % 2 === 0;
+        const imp   = ev.importance || 3;
+        const cardY = above
+            ? axisY - 70 - imp*18 - tIdx*30
+            : axisY + 30 + imp*8 + tIdx*30;
+
+        // 连线（虚线）
+        cx.save();
+        cx.strokeStyle = (ev.color||'#38bdf8')+'70';
+        cx.lineWidth = 1.2;
+        cx.setLineDash([4,4]);
+        cx.beginPath(); cx.moveTo(x, axisY);
+        cx.lineTo(x, above ? cardY+65 : cardY);
+        cx.stroke();
+        cx.restore();
+
+        // 轴上圆点
+        const dotR = 3 + imp*1.2;
+        cx.fillStyle = ev.color||'#38bdf8';
+        cx.beginPath(); cx.arc(x, axisY, dotR, 0, Math.PI*2); cx.fill();
+        // 选中光环
+        if(ev.id === selectedId){
+            cx.strokeStyle = '#fff'; cx.lineWidth = 2;
+            cx.beginPath(); cx.arc(x, axisY, dotR+5, 0, Math.PI*2); cx.stroke();
+        }
+
+        // DOM 事件卡片
+        const card = document.createElement('div');
+        card.className = 'ev-card' + (ev.id===selectedId?' selected':'');
+        card.style.left = (x - 90) + 'px';
+        card.style.top  = cardY + 'px';
+        card.style.borderColor = (ev.color||'rgba(255,255,255,.12)');
+        card.innerHTML = `
+            ${ev.icon ? `<div class="ec-icon">${ev.icon}</div>` : ''}
+            <div class="ec-date" style="color:${ev.color||'#38bdf8'}">${fmtDate(ev.date)}${ev.endDate?' → '+fmtDate(ev.endDate):''}</div>
+            <div class="ec-title">${ev.title}</div>
+            ${ev.description?`<div class="ec-desc">${ev.description}</div>`:''}
+        `;
+        card.addEventListener('click', ()=>selectEvent(ev.id));
+        card.addEventListener('dblclick',()=>editEvent(ev.id));
+        cards.appendChild(card);
+    });
+
+    updateMinibar(mspp);
+    updateLabels();
+}
+
+function fmtDate(s){
+    const d=new Date(s);
+    return d.getFullYear()+'年'+(d.getMonth()+1)+'月'+d.getDate()+'日';
+}
+
+function updateLabels(){
+    const s=new Date(viewStart), e=new Date(viewEnd);
+    document.getElementById('rangeLabel').textContent =
+        `${s.getFullYear()}.${s.getMonth()+1} — ${e.getFullYear()}.${e.getMonth()+1}`;
+    const baseSpan = new Date('2025-01-01').getTime()-new Date('1900-01-01').getTime();
+    const curSpan  = viewEnd - viewStart;
+    document.getElementById('zoomLabel').textContent = Math.round(baseSpan/curSpan*100)+'%';
+}
+
+// ======================================================================
+//  缩略图条
+// ======================================================================
+function updateMinibar(mspp){
+    const bar = document.getElementById('minibar');
+    const bw  = bar.offsetWidth;
+    if(TL.events.length === 0){ document.getElementById('mbVP').style.width='0'; return; }
+    const allTs = TL.events.map(e=>new Date(e.date).getTime());
+    const gMin = Math.min(...allTs), gMax = Math.max(...allTs);
+    const pad  = (gMax-gMin)*0.05 || 864e5*365;
+    const globalStart = gMin - pad, globalEnd = gMax + pad;
+    const globalSpan  = globalEnd - globalStart;
+    // 点
+    let dotsHTML = '';
+    TL.events.forEach(ev=>{
+        const t = new Date(ev.date).getTime();
+        const pct = ((t-globalStart)/globalSpan)*100;
+        dotsHTML += `<div class="mb-dot" style="left:${pct}%;background:${ev.color||'#38bdf8'}"></div>`;
+    });
+    // 视口
+    const vpL = Math.max(0, (viewStart-globalStart)/globalSpan*100);
+    const vpR = Math.min(100,(viewEnd-globalStart)/globalSpan*100);
+    const vp = document.getElementById('mbVP');
+    vp.style.left  = vpL+'%';
+    vp.style.width  = Math.max(2,vpR-vpL)+'%';
+    // 注入点(覆盖bar的innerHTML但保留VP)
+    bar.querySelectorAll('.mb-dot').forEach(d=>d.remove());
+    bar.insertAdjacentHTML('beforeend', dotsHTML);
+}
+
+function minibarJump(e){
+    const bar = document.getElementById('minibar');
+    const rect = bar.getBoundingClientRect();
+    const ratio = (e.clientX - rect.left) / rect.width;
+    if(TL.events.length===0) return;
+    const allTs = TL.events.map(ev=>new Date(ev.date).getTime());
+    const gMin = Math.min(...allTs), gMax = Math.max(...allTs);
+    const pad = (gMax-gMin)*0.05 || 864e5*365;
+    const gS = gMin-pad, gE = gMax+pad, gSpan = gE-gS;
+    const center = gS + gSpan*ratio;
+    const halfSpan = (viewEnd-viewStart)/2;
+    viewStart = center-halfSpan;
+    viewEnd   = center+halfSpan;
+    render();
+}
+
+// ======================================================================
+//  交互: 平移 & 缩放
+// ======================================================================
+area.addEventListener('mousedown', e=>{
+    if(e.target.closest('.ev-card')) return;
+    isPanning=true; panSX=e.clientX; panVS=viewStart; panVE=viewEnd;
+    area.classList.add('dragging');
+});
+area.addEventListener('mousemove', e=>{
+    if(!isPanning) return;
+    const dx = e.clientX - panSX;
+    const span = panVE - panVS;
+    const mspp = span / area.offsetWidth;
+    viewStart = panVS - dx*mspp;
+    viewEnd   = viewStart + span;
+    render();
+});
+window.addEventListener('mouseup',()=>{ isPanning=false; area.classList.remove('dragging'); });
+
+area.addEventListener('wheel', e=>{
+    e.preventDefault();
+    const rect = area.getBoundingClientRect();
+    const mx   = e.clientX - rect.left;
+    const ratio= mx / area.offsetWidth;
+    const mouseT = viewStart + (viewEnd-viewStart)*ratio;
+    const factor = e.deltaY>0 ? 1.15 : 1/1.15;
+    let newSpan = (viewEnd-viewStart)*factor;
+    // 限制: 最小1天 最大2000年
+    const minSpan = 864e5;
+    const maxSpan = 2000*365.25*864e5;
+    newSpan = Math.max(minSpan, Math.min(maxSpan, newSpan));
+    viewStart = mouseT - newSpan*ratio;
+    viewEnd   = viewStart + newSpan;
+    render();
+}, {passive:false});
+
+function zoomIn(){
+    const center = (viewStart+viewEnd)/2;
+    const newSpan = Math.max(864e5, (viewEnd-viewStart)/1.5);
+    viewStart=center-newSpan/2; viewEnd=center+newSpan/2; render();
+}
+function zoomOut(){
+    const center = (viewStart+viewEnd)/2;
+    const newSpan = Math.min(2000*365.25*864e5,(viewEnd-viewStart)*1.5);
+    viewStart=center-newSpan/2; viewEnd=center+newSpan/2; render();
+}
+
+function fitAll(){
+    if(TL.events.length===0){ viewStart=new Date('1900-01-01').getTime(); viewEnd=new Date('2025-01-01').getTime(); render(); return; }
+    const ts = TL.events.map(e=>new Date(e.date).getTime());
+    const endTs = TL.events.filter(e=>e.endDate).map(e=>new Date(e.endDate).getTime());
+    const mn = Math.min(...ts), mx = Math.max(...ts,...endTs);
+    const pad = Math.max((mx-mn)*0.15, 864e5*180);
+    viewStart = mn-pad; viewEnd = mx+pad; render();
+}
+
+// ======================================================================
+//  事件选择 / 编辑
+// ======================================================================
+function selectEvent(id){
+    selectedId = id; render();
+}
+
+function addEvent(){
+    editingId = null; editColor = '#38bdf8';
+    document.getElementById('panelTitle').innerHTML = '➕ 添加事件 <button class="x-btn" onclick="closePanel()">×</button>';
+    document.getElementById('evTitle').value = '';
+    document.getElementById('evDate').value  = new Date().toISOString().split('T')[0];
+    document.getElementById('evEndDate').value = '';
+    document.getElementById('evDesc').value  = '';
+    document.getElementById('evCat').value   = '';
+    document.getElementById('evImp').value   = 3;
+    document.getElementById('evIcon').value  = '';
+    document.getElementById('delBtn').style.display = 'none';
+    buildColorRow(); buildTrackSelect(); buildTrackList(); openPanel();
+}
+
+function editEvent(id){
+    const ev = TL.events.find(e=>e.id===id);
+    if(!ev) return;
+    editingId = id; editColor = ev.color || '#38bdf8';
+    document.getElementById('panelTitle').innerHTML = '✏️ 编辑事件 <button class="x-btn" onclick="closePanel()">×</button>';
+    document.getElementById('evTitle').value   = ev.title || '';
+    document.getElementById('evDate').value    = ev.date || '';
+    document.getElementById('evEndDate').value = ev.endDate || '';
+    document.getElementById('evDesc').value    = ev.description || '';
+    document.getElementById('evCat').value     = ev.category || '';
+    document.getElementById('evImp').value     = ev.importance || 3;
+    document.getElementById('evIcon').value    = ev.icon || '';
+    document.getElementById('delBtn').style.display = 'block';
+    buildColorRow(); buildTrackSelect(ev.track); buildTrackList(); openPanel();
+}
+
+function saveEvent(){
+    const title = document.getElementById('evTitle').value.trim();
+    const date  = document.getElementById('evDate').value;
+    if(!title || !date){ alert('请填写标题和日期'); return; }
+    pushUndo();
+    const obj = {
+        id:        editingId || 'ev_'+Date.now()+'_'+Math.random().toString(36).slice(2,6),
+        title,
+        date,
+        endDate:   document.getElementById('evEndDate').value || null,
+        description: document.getElementById('evDesc').value.trim(),
+        category:  document.getElementById('evCat').value.trim(),
+        importance: parseInt(document.getElementById('evImp').value)||3,
+        color:     editColor,
+        icon:      document.getElementById('evIcon').value,
+        track:     document.getElementById('evTrack').value,
+        position:  null
+    };
+    if(editingId){
+        const idx = TL.events.findIndex(e=>e.id===editingId);
+        if(idx>=0) TL.events[idx] = obj;
+    } else {
+        TL.events.push(obj);
+    }
+    TL.events.sort((a,b)=>new Date(a.date)-new Date(b.date));
+    autoSave(); closePanel(); render();
+}
+
+function deleteEvent(){
+    if(!editingId) return;
+    if(!confirm('确定删除这个事件？')) return;
+    pushUndo();
+    TL.events = TL.events.filter(e=>e.id!==editingId);
+    selectedId = null; editingId = null;
+    autoSave(); closePanel(); render();
+}
+
+function openPanel(){ document.getElementById('editPanel').classList.add('show'); }
+function closePanel(){ document.getElementById('editPanel').classList.remove('show'); }
+
+// ======================================================================
+//  颜色选择器
+// ======================================================================
+function buildColorRow(){
+    document.getElementById('colorRow').innerHTML = COLORS.map(c=>
+        `<div class="clr-c ${c===editColor?'on':''}" style="background:${c}" onclick="pickColor('${c}')"></div>`
+    ).join('');
+}
+function pickColor(c){ editColor=c; buildColorRow(); }
+
+// ======================================================================
+//  轨道
+// ======================================================================
+function buildTrackSelect(selId){
+    document.getElementById('evTrack').innerHTML = TL.tracks.map(t=>
+        `<option value="${t.id}" ${t.id===selId?'selected':''}>${t.name}</option>`
+    ).join('');
+}
+function buildTrackList(){
+    document.getElementById('trackList').innerHTML = TL.tracks.map(t=>
+        `<div class="track-item">
+            <div class="tc" style="background:${t.color}"></div>
+            <span style="flex:1">${t.name}</span>
+            <button onclick="removeTrack('${t.id}')" style="background:none;border:none;color:rgba(255,255,255,.3);cursor:pointer;font-size:12px;">✕</button>
+        </div>`
+    ).join('');
+}
+
+function addTrack(){
+    const name = prompt('轨道名称：');
+    if(!name) return;
+    pushUndo();
+    TL.tracks.push({ id:'t_'+Date.now(), name, color: COLORS[TL.tracks.length % COLORS.length] });
+    autoSave(); render();
+    if(document.getElementById('editPanel').classList.contains('show')){ buildTrackSelect(); buildTrackList(); }
+}
+
+function removeTrack(id){
+    if(TL.tracks.length<=1){ alert('至少保留一个轨道'); return; }
+    pushUndo();
+    TL.tracks = TL.tracks.filter(t=>t.id!==id);
+    TL.events.forEach(ev=>{ if(ev.track===id) ev.track=TL.tracks[0].id; });
+    autoSave(); render(); buildTrackSelect(); buildTrackList();
+}
+
+// ======================================================================
+//  主题切换
+// ======================================================================
+function toggleTheme(){
+    document.body.classList.toggle('theme-light');
+    TL.settings.theme = document.body.classList.contains('theme-light') ? 'light' : 'dark';
+    autoSave(); render();
+}
+
+// ======================================================================
+//  保存 / 加载 / 导入导出
+// ======================================================================
+function autoSave(){ localStorage.setItem('timeline_edu_data', JSON.stringify({TL,viewStart,viewEnd})); }
+
+function saveProject(){ autoSave(); alert('已保存到本地！'); }
+
+function loadProject(){
+    const raw = localStorage.getItem('timeline_edu_data');
+    if(!raw){ alert('没有找到本地数据'); return; }
+    const d = JSON.parse(raw);
+    TL = d.TL; viewStart = d.viewStart; viewEnd = d.viewEnd;
+    if(TL.settings.theme==='light') document.body.classList.add('theme-light');
+    else document.body.classList.remove('theme-light');
+    render();
+}
+
+function exportJSON(){
+    const blob = new Blob([JSON.stringify(TL,null,2)],{type:'application/json'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'timeline_edu_export.json'; a.click();
+}
+
+function importJSON(){
+    const inp = document.createElement('input'); inp.type='file'; inp.accept='.json';
+    inp.onchange = e=>{
+        const r = new FileReader();
+        r.onload = ev=>{
+            try{ TL = JSON.parse(ev.target.result); autoSave(); fitAll(); alert('导入成功！'); }
+            catch(err){ alert('导入失败: '+err.message); }
+        };
+        r.readAsText(e.target.files[0]);
+    };
+    inp.click();
+}
+
+function exportPNG(){
+    // 创建离屏画布
+    const offW = 3840, offH = 1200;
+    const offCvs = document.createElement('canvas');
+    offCvs.width = offW; offCvs.height = offH;
+    const oc = offCvs.getContext('2d');
+    // 背景
+    oc.fillStyle = '#0f172a'; oc.fillRect(0,0,offW,offH);
+    // 计算全量范围
+    if(TL.events.length===0){ alert('没有事件可导出'); return; }
+    const ts = TL.events.map(e=>new Date(e.date).getTime());
+    const endTs = TL.events.filter(e=>e.endDate).map(e=>new Date(e.endDate).getTime());
+    const mn = Math.min(...ts), mx = Math.max(...ts,...endTs);
+    const pad = Math.max((mx-mn)*0.1, 864e5*90);
+    const eS = mn-pad, eE = mx+pad;
+    const mspp = (eE-eS)/offW;
+    const axY = offH*0.48;
+    // 主轴
+    oc.strokeStyle = 'rgba(255,255,255,.15)'; oc.lineWidth = 3;
+    oc.beginPath(); oc.moveTo(0,axY); oc.lineTo(offW,axY); oc.stroke();
+    // 事件
+    TL.events.forEach((ev,i)=>{
+        const x = (new Date(ev.date).getTime()-eS)/mspp;
+        const imp = ev.importance||3;
+        const above = i%2===0;
+        const cy = above ? axY-80-imp*20 : axY+40+imp*10;
+        // 线
+        oc.strokeStyle = (ev.color||'#38bdf8')+'80'; oc.lineWidth=1.5; oc.setLineDash([5,5]);
+        oc.beginPath(); oc.moveTo(x,axY); oc.lineTo(x,cy+(above?50:0)); oc.stroke(); oc.setLineDash([]);
+        // 点
+        oc.fillStyle = ev.color||'#38bdf8';
+        oc.beginPath(); oc.arc(x,axY,4+imp,0,Math.PI*2); oc.fill();
+        // 文字
+        oc.fillStyle = ev.color||'#38bdf8'; oc.font='bold 14px sans-serif'; oc.textAlign='center';
+        oc.fillText(fmtDate(ev.date), x, cy);
+        oc.fillStyle = '#fff'; oc.font='bold 16px sans-serif';
+        oc.fillText(ev.title, x, cy+20);
+        if(ev.description){ oc.fillStyle='rgba(255,255,255,.5)'; oc.font='12px sans-serif'; oc.fillText(ev.description.slice(0,30), x, cy+38); }
+    });
+    // 下载
+    const a = document.createElement('a');
+    a.href = offCvs.toDataURL('image/png');
+    a.download = 'timeline_edu.png'; a.click();
+}
+
+// ======================================================================
+//  示例数据
+// ======================================================================
+function loadSample(){
+    pushUndo();
+    TL.tracks = [
+        { id:'t_sci',  name:'科技发展', color:'#38bdf8' },
+        { id:'t_hist', name:'重大历史', color:'#ef4444' },
+        { id:'t_cult', name:'文化里程碑', color:'#a78bfa' }
+    ];
+    TL.events = [
+        { id:'e1',  title:'万有引力定律',   date:'1687-07-05', endDate:null, description:'牛顿发表《自然哲学的数学原理》', category:'科学', importance:5, color:'#38bdf8', icon:'🔬', track:'t_sci' },
+        { id:'e2',  title:'法国大革命',     date:'1789-07-14', endDate:'1799-11-09', description:'攻占巴士底狱，开启革命时代', category:'历史', importance:5, color:'#ef4444', icon:'⚔️', track:'t_hist' },
+        { id:'e3',  title:'贝多芬第九交响曲', date:'1824-05-07', endDate:null, description:'首演于维也纳，包含《欢乐颂》', category:'文化', importance:4, color:'#a78bfa', icon:'🎨', track:'t_cult' },
+        { id:'e4',  title:'达尔文进化论',   date:'1859-11-24', endDate:null, description:'《物种起源》出版', category:'科学', importance:5, color:'#22c55e', icon:'🔬', track:'t_sci' },
+        { id:'e5',  title:'第一次世界大战', date:'1914-07-28', endDate:'1918-11-11', description:'人类历史上首次全球性战争', category:'历史', importance:5, color:'#ef4444', icon:'⚔️', track:'t_hist' },
+        { id:'e6',  title:'相对论发表',     date:'1905-06-30', endDate:null, description:'爱因斯坦发表狭义相对论', category:'科学', importance:5, color:'#38bdf8', icon:'💡', track:'t_sci' },
+        { id:'e7',  title:'第二次世界大战', date:'1939-09-01', endDate:'1945-09-02', description:'人类历史上规模最大的战争', category:'历史', importance:5, color:'#ef4444', icon:'⚔️', track:'t_hist' },
+        { id:'e8',  title:'联合国成立',     date:'1945-10-24', endDate:null, description:'51个创始国签署《联合国宪章》', category:'历史', importance:4, color:'#f59e0b', icon:'🏛️', track:'t_hist' },
+        { id:'e9',  title:'DNA双螺旋结构', date:'1953-04-25', endDate:null, description:'沃森和克里克发表论文', category:'科学', importance:5, color:'#22c55e', icon:'🔬', track:'t_sci' },
+        { id:'e10', title:'人类登月',       date:'1969-07-20', endDate:null, description:'阿波罗11号，阿姆斯特朗登月', category:'科技', importance:5, color:'#38bdf8', icon:'🚀', track:'t_sci' },
+        { id:'e11', title:'互联网诞生',     date:'1983-01-01', endDate:null, description:'ARPANET切换到TCP/IP协议', category:'科技', importance:5, color:'#38bdf8', icon:'💡', track:'t_sci' },
+        { id:'e12', title:'柏林墙倒塌',     date:'1989-11-09', endDate:null, description:'冷战结束的标志性事件', category:'历史', importance:5, color:'#f59e0b', icon:'🌍', track:'t_hist' },
+        { id:'e13', title:'万维网发明',     date:'1991-08-06', endDate:null, description:'蒂姆·伯纳斯-李发明WWW', category:'科技', importance:4, color:'#38bdf8', icon:'💡', track:'t_sci' },
+        { id:'e14', title:'人类基因组计划完成', date:'2003-04-14', endDate:null, description:'历时13年测序人类全基因组', category:'科学', importance:4, color:'#22c55e', icon:'🔬', track:'t_sci' },
+        { id:'e15', title:'iPhone发布',    date:'2007-01-09', endDate:null, description:'智能手机时代开启', category:'科技', importance:4, color:'#a78bfa', icon:'💡', track:'t_sci' },
+        { id:'e16', title:'ChatGPT发布',   date:'2022-11-30', endDate:null, description:'AI大模型时代开启', category:'科技', importance:5, color:'#ec4899', icon:'🔥', track:'t_sci' },
+    ];
+    autoSave(); fitAll();
+}
+
+// ======================================================================
+//  快捷键
+// ======================================================================
+document.addEventListener('keydown', e=>{
+    if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'||e.target.tagName==='SELECT') return;
+    const span = viewEnd - viewStart;
+    switch(e.key){
+        case 'ArrowLeft':  viewStart -= span*0.15; viewEnd -= span*0.15; render(); break;
+        case 'ArrowRight': viewStart += span*0.15; viewEnd += span*0.15; render(); break;
+        case '+': case '=': addEvent(); break;
+        case 'Delete': case 'Backspace':
+            if(selectedId){ pushUndo(); TL.events=TL.events.filter(e=>e.id!==selectedId); selectedId=null; autoSave(); render(); }
+            break;
+        case 'f': case 'F': fitAll(); break;
+        case 'e': case 'E': if(selectedId) editEvent(selectedId); break;
+        case 'z': if(e.ctrlKey||e.metaKey){ e.preventDefault(); undo(); } break;
+        case 'y': if(e.ctrlKey||e.metaKey){ e.preventDefault(); redo(); } break;
+    }
+});
+
+// ======================================================================
+//  初始化
+// ======================================================================
+window.addEventListener('resize', resize);
+resize();
+
+// 尝试加载已保存数据
+const saved = localStorage.getItem('timeline_edu_data');
+if(saved){
+    try{
+        const d = JSON.parse(saved);
+        TL = d.TL; viewStart = d.viewStart; viewEnd = d.viewEnd;
+        if(TL.settings?.theme==='light') document.body.classList.add('theme-light');
+        render();
+    } catch(e){ console.warn('加载数据失败', e); }
+}
+</script>
+</body>
+</html>
